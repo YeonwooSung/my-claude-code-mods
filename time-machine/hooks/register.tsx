@@ -70,6 +70,7 @@ const retired = new Set<Ctx>()
 // Session starts in this module load: each gets its own chunk names, which still sort in start order.
 let starts = 0
 let currentOptions: PluginOptions = {}
+let showStatus = true
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -120,7 +121,9 @@ function recordingStatus(c: Ctx): RecordingStatus {
 
 function paint($: EngineInterface, c: Ctx): void {
   try {
-    $.ui.status(statusLine(c.rec, c.snapMs, c.off, recordingStatus(c)))
+    if (showStatus) $.ui.status(statusLine(c.rec, c.snapMs, c.off, recordingStatus(c)))
+  } catch { /* The status line is optional. */ }
+  try {
     $.ui.invalidate('ui.render')
   } catch {
     // no status line here
@@ -591,6 +594,7 @@ async function runTm($: EngineInterface, c: Ctx, args: string): Promise<string> 
 
 export const register: Register = (on, options) => {
   currentOptions = options
+  showStatus = true
 
   on('session.start', async ($, e, next) => {
     try {
@@ -598,6 +602,7 @@ export const register: Register = (on, options) => {
       for (const command of [
         { name: 'tm', description: 'Agent Time Machine: timeline, show, diff, why, restore, branch, compare, rerun, sessions', argumentHint: '[timeline|show n|diff a [b]|why [n]|restore n|branch n|compare a b|rerun n|sessions]' },
         { name: 'tm-pane', description: 'Open the live Time Machine timeline pane' },
+        { name: 'tm-status', description: 'Show or hide the Time Machine status line: [on|off]' },
       ]) {
         try {
           await $.command.register(command)
@@ -722,6 +727,17 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'tm-pane' }, async $ => {
     await $.ui.open({ id: PANE, title: 'Time Machine' })
     return { text: 'Time Machine pane opened (shown in the terminal and the desktop app).' }
+  })
+
+  on('command.run', { command: 'tm-status' }, ($, e) => {
+    const mode = e.args?.trim()
+    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /tm-status on|off (currently ${showStatus ? 'on' : 'off'})` }
+    showStatus = mode === 'on'
+    if (showStatus && ctx) paint($, ctx)
+    else {
+      try { $.ui.status(undefined) } catch { /* The status line is optional. */ }
+    }
+    return { text: `Time Machine status ${showStatus ? 'shown' : 'hidden'}.` }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

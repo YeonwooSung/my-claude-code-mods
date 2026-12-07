@@ -48,6 +48,21 @@ test('yields the entire render site to surveys and empty sites', async ($, on) =
   }
 })
 
+test('hiding the band preserves other mods and continues observing effort', async ($, on) => {
+  setup(on)
+  stream(on)
+  const setBand = (args: string) => $.command.run({ command: 'effort-band', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
+  await setBand('off')
+  for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'high', messageCount: 1 })) {}
+  for (const surface of ['terminal', 'desktop'] as const) {
+    const hidden = JSON.stringify(await $.ui.render(renderInput(95, 10, false, surface)))
+    expect(hidden).toContain('other-mod')
+    expect(hidden).not.toContain('Opus 4.6')
+  }
+  await setBand('on')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('high')
+})
+
 test('compacts narrow sites and uses one unbordered line when rows are limited', async ($, on) => {
   setup(on)
   const compact = JSON.stringify(await $.ui.render(renderInput(40, 3)))

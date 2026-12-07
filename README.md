@@ -23,6 +23,18 @@
 - [assumption-tracker](assumption-tracker/README.md) ([한국어](assumption-tracker/README_KR.md)): Evidence-backed assumption states with retained transition history.
 - [review-queue](review-queue/README.md) ([한국어](review-queue/README_KR.md)): Purpose-grouped file review with staged/unstaged freshness checks.
 
+## Mod display controls
+
+Use these commands with `off` to hide the mod's live band or status line, or `on` to show it again. The choice lasts until Claude Code reloads the mod. Recording, analysis, alerts, reports, and panes opened with a command remain available.
+
+| Display | Command |
+| --- | --- |
+| Model Effort Band | `/effort-band on` or `/effort-band off` |
+| Context Inspector | `/context-status on` or `/context-status off` |
+| Loop Detective | `/loop-status on` or `/loop-status off` |
+| Agent Profiler | `/profile-status on` or `/profile-status off` |
+| Time Machine | `/tm-status on` or `/tm-status off` |
+
 ## Local workflow-mod preview
 
 The ten new workflow mods can be loaded from this checkout before the branch is published to the marketplace. Choose a mod directory, for example:

@@ -23,7 +23,7 @@ Opus 4.6   │ effort ▰▰▰▱▱ high · 깊게        Opus
 claude --plugin-dir ./model-effort-band
 ```
 
-Mods의 기본 활성화는 Claude Code 2.1.287부터이며, 이 모드의 이벤트·렌더 API 조합은 **2.1.292에서 검증**했습니다. 이전 CLI는 업데이트 후 사용하세요. 숨기려면 `/plugin`에서 비활성화합니다. 별도 설정이나 명령은 없습니다.
+Mods의 기본 활성화는 Claude Code 2.1.287부터이며, 이 모드의 이벤트·렌더 API 조합은 **2.1.292에서 검증**했습니다. 이전 CLI는 업데이트 후 사용하세요. `/effort-band off`로 띠를 숨기고 `/effort-band on`으로 다시 표시합니다. 띠를 숨긴 동안에도 effort 관측은 계속됩니다.
 
 ## effort의 의미
 

@@ -14,12 +14,14 @@ const PANE = 'agent-profiler'
 const COMMANDS = [
   { name: 'profile', description: "Show where this session's time went (model wait, tools, subagents, tests, re-reads); 'turn' for the last turn" },
   { name: 'profile-pane', description: 'Open the live Agent Profiler pane' },
+  { name: 'profile-status', description: 'Show or hide the Agent Profiler status line: [on|off]' },
   { name: 'profile-export', description: "Write this session's trace as OTLP JSON and send it to the configured endpoint" },
 ]
 // Names this module load's files, so a hot reload or --resume never overwrites earlier batches.
 const LOAD_ID = Date.now().toString(36)
 
 let profiler = new Profiler()
+let showStatus = true
 let lastPaint = 0
 let paintQueuedAt = 0
 let anonymous = 0
@@ -47,10 +49,8 @@ function cachedSummary(scope: Scope = 'session'): Summary {
 function paintNow($: EngineInterface): void {
   const now = Date.now()
   lastPaint = now
-  safe(() => {
-    $.ui.status(statusLine(cachedSummary(), profiler.running(now)))
-    $.ui.invalidate('ui.render')
-  })
+  if (showStatus) safe(() => $.ui.status(statusLine(cachedSummary(), profiler.running(now))))
+  safe(() => $.ui.invalidate('ui.render'))
 }
 
 // Hooks never paint on their own path: a paint is queued behind the event (at most one pending).
@@ -197,6 +197,7 @@ function autoExport($: EngineInterface, options: PluginOptions): void {
 }
 
 export const register: Register = (on, options) => {
+  showStatus = true
   on('session.start', async ($, e, next) => {
     try {
       useProfiler(new Profiler(await $.session.id()))
@@ -338,6 +339,15 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'profile-pane' }, async $ => {
     await $.ui.open({ id: PANE, title: 'Agent Profiler', focus: true, closeOnEscape: true })
     return { text: 'Agent Profiler pane opened (shown on supported terminal, Desktop and VS Code surfaces).' }
+  })
+
+  on('command.run', { command: 'profile-status' }, ($, e) => {
+    const mode = e.args?.trim()
+    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /profile-status on|off (currently ${showStatus ? 'on' : 'off'})` }
+    showStatus = mode === 'on'
+    if (showStatus) paintNow($)
+    else safe(() => $.ui.status(undefined))
+    return { text: `Agent Profiler status ${showStatus ? 'shown' : 'hidden'}.` }
   })
 
   on('command.run', { command: 'profile-export' }, async $ => {

@@ -5,10 +5,11 @@ const fail = { isError: true as const, result: { stdout: 'Error: expected 2', st
 const ok = { result: { stdout: 'ok', stderr: '' }, text: 'ok' }
 const clear = { reason: 'clear', sessionId: 'old', resume: { id: 'old' } } as never
 
-function environment(on: On, toasts?: string[], failUi = false, getCwd?: () => Promise<string>) {
+function environment(on: On, toasts?: string[], failUi = false, getCwd?: () => Promise<string>, statuses?: (string | undefined)[]) {
   on('session.cwd', async () => ({ value: getCwd ? await getCwd() : '/repo' }))
-  on('ui.status', () => {
+  on('ui.status', (_$, e) => {
     if (failUi) throw new Error('UI unavailable')
+    statuses?.push(e.text)
     return { value: undefined }
   })
   on('ui.invalidate', () => ({ value: undefined }))
@@ -122,6 +123,26 @@ test('case opening notifies once; later repetition is quiet', async ($, on) => {
   expect(toasts[0]).toContain('/loop-report')
 })
 
+test('hiding the status clears it while queued observations and alerts continue', async ($, on) => {
+  const toasts: string[] = []
+  const statuses: (string | undefined)[] = []
+  const clock = environment(on, toasts, false, undefined, statuses)
+  on('tool.call', () => fail)
+  const setStatus = (args: string) => $.command.run({ command: 'loop-status', args } as never)
+  await setStatus('on')
+  expect(statuses.at(-1)).toContain('no active cases')
+  await $.command.run({ command: 'loop-reset', args: '' } as never)
+  await setStatus('off')
+  expect(statuses.at(-1)).toBeUndefined()
+  const hidden = statuses.length
+  for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Bash', command: 'npm test', tool_use_id: `hidden-${i}` })
+  await clock.advance(1)
+  expect(statuses.length).toBe(hidden)
+  expect(toasts).toHaveLength(1)
+  await setStatus('on')
+  expect(statuses.at(-1)).toContain('1 active')
+})
+
 test('UI failure cannot change an already completed tool result', async ($, on) => {
   const clock = environment(on, undefined, true)
   on('tool.call', () => fail)
@@ -147,7 +168,7 @@ test('startup registers commands, resets observations and returns the underlying
   await $.command.run({ command: 'loop-reset', args: '' } as never)
   for (let i = 0; i < 3; i++) await $.tool.call({ tool: 'Bash', command: 'npm test' })
   expect(await $.session.start({ cwd: '/repo', surface: null, isInteractive: false } as never)).toEqual({ cwd: '/repo' })
-  expect(commands).toEqual(['loop-report', 'loop-pane', 'loop-reset'])
+  expect(commands).toEqual(['loop-report', 'loop-pane', 'loop-status', 'loop-reset'])
   expect((await $.command.run({ command: 'loop-report', args: '--history' } as never)).text).toContain('No active cases')
 })
 

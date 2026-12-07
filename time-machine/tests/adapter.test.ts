@@ -27,6 +27,25 @@ test('failed persistence is visible and recovers every queued record on the next
   expect(await report()).toContain('recording')
 })
 
+test('hiding the status clears it while the timeline continues to persist', async ($, on) => {
+  const writes = new Map<string, string>()
+  const statuses: (string | undefined)[] = []
+  world(on, writes)
+  on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
+  await $.session.start({ cwd: '/r', surface: null, isInteractive: false } as never)
+  const setStatus = (args: string) => $.command.run({ command: 'tm-status', args } as never)
+  await setStatus('on')
+  expect(statuses.at(-1)).toContain('recording')
+  await setStatus('off')
+  expect(statuses.at(-1)).toBeUndefined()
+  const hidden = statuses.length
+  expect(await $.tool.call({ tool: 'Read', file_path: '/r/a', tool_use_id: 'hidden-read' } as never)).toMatchObject({ text: 'file body' })
+  expect(statuses.length).toBe(hidden)
+  expect([...writes.values()].join('\n')).toContain('hidden-read')
+  await setStatus('on')
+  expect(statuses.at(-1)).toContain('recording')
+})
+
 test('failed recording survives clear and is retried after the session context is replaced', async ($, on) => {
   const writes = new Map<string, string>()
   let fail = true

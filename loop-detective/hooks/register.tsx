@@ -7,9 +7,11 @@ const PANE = 'loop-detective'
 const COMMANDS = [
   { name: 'loop-report', description: 'Inspect repeated Bash failures: [--agents] [--history]' },
   { name: 'loop-pane', description: 'Open the live Loop Detective case pane' },
+  { name: 'loop-status', description: 'Show or hide the Loop Detective status line: [on|off]' },
   { name: 'loop-reset', description: 'Clear Loop Detective observations without changing files or conversation' },
 ]
 let threshold: unknown = 3
+let showStatus = true
 let detector = new Detector()
 let scheduled: Detector | undefined
 function safe(fn: () => void): void {
@@ -24,7 +26,7 @@ function paint($: EngineInterface): void {
     $.clock.after(0, () => {
       if (scheduled === own) scheduled = undefined
       if (own !== detector) return
-      safe(() => $.ui.status(statusLine(own.snapshot())))
+      if (showStatus) safe(() => $.ui.status(statusLine(own.snapshot())))
       safe(() => $.ui.invalidate('ui.render'))
     })
   } catch { if (scheduled === own) scheduled = undefined }
@@ -37,6 +39,7 @@ function reset($: EngineInterface): void {
 
 export const register: Register = (on, options) => {
   threshold = options.threshold
+  showStatus = true
   detector = new Detector(threshold)
 
   on('session.start', async ($, e, next) => {
@@ -89,6 +92,13 @@ export const register: Register = (on, options) => {
   })
 
   on('command.run', { command: 'loop-report' }, async (_$, e) => ({ text: renderReport(detector.snapshot(), e.args ?? '') }))
+  on('command.run', { command: 'loop-status' }, ($, e) => {
+    const mode = e.args?.trim()
+    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /loop-status on|off (currently ${showStatus ? 'on' : 'off'})` }
+    showStatus = mode === 'on'
+    safe(() => $.ui.status(showStatus ? statusLine(detector.snapshot()) : undefined))
+    return { text: `Loop Detective status ${showStatus ? 'shown' : 'hidden'}.` }
+  })
   on('command.run', { command: 'loop-reset' }, async $ => {
     reset($)
     return { text: 'Loop Detective observations cleared. Files and conversation unchanged.' }

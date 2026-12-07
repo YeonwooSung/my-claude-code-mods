@@ -29,7 +29,7 @@ Or load the directory for one session from this repository:
 claude --plugin-dir ./model-effort-band
 ```
 
-Mods load by default starting with Claude Code 2.1.287. This mod's event and render API combination is tested with **2.1.292**. Update an older CLI before loading it. Disable the mod through `/plugin` when you want to hide the band; there are no extra commands or settings.
+Mods load by default starting with Claude Code 2.1.287. This mod's event and render API combination is tested with **2.1.292**. Update an older CLI before loading it. Use `/effort-band off` to hide the band and `/effort-band on` to show it. The mod keeps tracking effort while the band is hidden.
 
 ## What the effort means
 

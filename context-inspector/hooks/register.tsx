@@ -18,6 +18,7 @@ const COMMANDS = [
     description: 'Show what fills the context window and what is wasted: [overview|occupants|rereads|similar|compactions|efficiency|advice] [--agents]',
   },
   { name: 'context-pane', description: 'Open the live Context Inspector pane' },
+  { name: 'context-status', description: 'Show or hide the Context Inspector status line: [on|off]' },
   { name: 'context-export', description: "Write this session's context ledger as JSONL (metadata only, no content)" },
 ]
 // Names this module load's export files, so a reload never overwrites an earlier load's.
@@ -25,6 +26,7 @@ const LOAD_ID = Date.now().toString(36)
 
 let ledger = new Ledger()
 let percent: number | undefined
+let showStatus = true
 let paintQueued = false
 let toasted = false
 const cache = new Map<Scope, { ledger: Ledger; version: number; sum: Summary }>()
@@ -82,11 +84,10 @@ function paint($: EngineInterface, options: PluginOptions): void {
         // keep the last figure
       }
       if (own !== ledger) return
+      if (showStatus) safe(() => $.ui.status(statusLine(summary(), percent)))
+      safe(() => $.ui.invalidate('ui.render'))
       safe(() => {
-        const sum = summary()
-        $.ui.status(statusLine(sum, percent))
-        $.ui.invalidate('ui.render')
-        const high = sum.advice.find(a => a.severity === 'high')
+        const high = summary().advice.find(a => a.severity === 'high')
         if (high && !toasted && options.toastAdvice !== false) {
           toasted = true
           $.ui.toast(`context-inspector: ${high.title} (saves ≈${fmtCount(high.savings)}) — /context-inspect advice`)
@@ -144,6 +145,7 @@ async function exportLedger($: EngineInterface, options: PluginOptions): Promise
 }
 
 export const register: Register = (on, options) => {
+  showStatus = true
   on('session.start', async ($, e, next) => {
     safe(() => reset($))
     for (const command of COMMANDS) {
@@ -215,6 +217,14 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'context-pane' }, async $ => {
     await $.ui.open({ id: PANE, title: 'Context Inspector' })
     return { text: 'Context Inspector pane opened (shown in the terminal and the desktop app).' }
+  })
+
+  on('command.run', { command: 'context-status' }, ($, e) => {
+    const mode = e.args?.trim()
+    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /context-status on|off (currently ${showStatus ? 'on' : 'off'})` }
+    showStatus = mode === 'on'
+    safe(() => $.ui.status(showStatus ? statusLine(summary(), percent) : undefined))
+    return { text: `Context Inspector status ${showStatus ? 'shown' : 'hidden'}.` }
   })
 
   on('command.run', { command: 'context-export' }, async $ => {

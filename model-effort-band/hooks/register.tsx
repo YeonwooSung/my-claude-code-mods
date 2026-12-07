@@ -12,8 +12,16 @@ function cells(text: string): number {
 
 export const register: Register = on => {
   const state = new BandState()
+  let showBand = true
 
-  on('session.start', async ($, e, next) => { state.reset(); repaint($); return next(e) })
+  on('session.start', async ($, e, next) => {
+    state.reset()
+    repaint($)
+    try {
+      await $.command.register({ name: 'effort-band', description: 'Show or hide the Model Effort Band: [on|off]' })
+    } catch { /* Keep the session available if command registration fails. */ }
+    return next(e)
+  })
   on('session.end', async ($, e, next) => { state.reset(); repaint($); return next(e) })
   on('turn.start', async ($, e, next) => {
     repaint($)
@@ -37,12 +45,21 @@ export const register: Register = on => {
     return next(e)
   })
 
+  on('command.run', { command: 'effort-band' }, ($, e) => {
+    const mode = e.args?.trim()
+    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /effort-band on|off (currently ${showBand ? 'on' : 'off'})` }
+    showBand = mode === 'on'
+    repaint($)
+    return { text: `Model Effort Band ${showBand ? 'shown' : 'hidden'}.` }
+  })
+
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const existing = await next(e)
-    if (e.props.hasSurvey) return existing
+    if (!showBand || e.props.hasSurvey) return existing
     try {
       let selected = ''
       try { selected = await $.session.model() } catch { /* Render an honest unknown. */ }
+      if (!showBand) return existing
       const observed = state.snapshot(selected)
       const view = bandView(observed.model, observed.effort, e.props.bodyColumns, e.props.maxRows)
       if (view.layout === 'hidden') return existing
