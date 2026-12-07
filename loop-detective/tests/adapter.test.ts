@@ -139,8 +139,11 @@ test('hiding the status clears it while queued observations and alerts continue'
   await clock.advance(1)
   expect(statuses.length).toBe(hidden)
   expect(toasts).toHaveLength(1)
-  await setStatus('on')
+  await setStatus('auto')
   expect(statuses.at(-1)).toContain('1 active')
+  await $.command.run({ command: 'loop-reset', args: '' } as never)
+  await clock.advance(1)
+  expect(statuses.at(-1)).toBeUndefined()
 })
 
 test('UI failure cannot change an already completed tool result', async ($, on) => {

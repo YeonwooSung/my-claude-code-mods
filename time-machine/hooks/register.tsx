@@ -70,7 +70,7 @@ const retired = new Set<Ctx>()
 // Session starts in this module load: each gets its own chunk names, which still sort in start order.
 let starts = 0
 let currentOptions: PluginOptions = {}
-let showStatus = true
+let statusMode: 'auto' | 'on' | 'off' = 'auto'
 
 const message = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -119,14 +119,24 @@ function recordingStatus(c: Ctx): RecordingStatus {
   return pending > 0 ? { state: own.state === 'not persisted' ? own.state : 'degraded', pending: own.pending + pending, error: 'earlier session records await retry' } : own
 }
 
-function paint($: EngineInterface, c: Ctx): void {
+function publishStatus($: EngineInterface, c?: Ctx): void {
   try {
-    if (showStatus) $.ui.status(statusLine(c.rec, c.snapMs, c.off, recordingStatus(c)))
+    if (!c || statusMode === 'off') {
+      $.ui.status(undefined)
+      return
+    }
+    const recording = recordingStatus(c)
+    const visible = statusMode === 'on' || recording.state !== 'recording' || c.off !== undefined
+    $.ui.status(visible ? statusLine(c.rec, c.snapMs, c.off, recording) : undefined)
   } catch { /* The status line is optional. */ }
+}
+
+function paint($: EngineInterface, c: Ctx): void {
+  if (statusMode !== 'off') publishStatus($, c)
   try {
     $.ui.invalidate('ui.render')
   } catch {
-    // no status line here
+    // no pane refresh here
   }
 }
 
@@ -594,7 +604,7 @@ async function runTm($: EngineInterface, c: Ctx, args: string): Promise<string> 
 
 export const register: Register = (on, options) => {
   currentOptions = options
-  showStatus = true
+  statusMode = 'auto'
 
   on('session.start', async ($, e, next) => {
     try {
@@ -602,7 +612,7 @@ export const register: Register = (on, options) => {
       for (const command of [
         { name: 'tm', description: 'Agent Time Machine: timeline, show, diff, why, restore, branch, compare, rerun, sessions', argumentHint: '[timeline|show n|diff a [b]|why [n]|restore n|branch n|compare a b|rerun n|sessions]' },
         { name: 'tm-pane', description: 'Open the live Time Machine timeline pane' },
-        { name: 'tm-status', description: 'Show or hide the Time Machine status line: [on|off]' },
+        { name: 'tm-status', description: 'Set the Time Machine status display: [auto|on|off]' },
       ]) {
         try {
           await $.command.register(command)
@@ -731,13 +741,10 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'tm-status' }, ($, e) => {
     const mode = e.args?.trim()
-    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /tm-status on|off (currently ${showStatus ? 'on' : 'off'})` }
-    showStatus = mode === 'on'
-    if (showStatus && ctx) paint($, ctx)
-    else {
-      try { $.ui.status(undefined) } catch { /* The status line is optional. */ }
-    }
-    return { text: `Time Machine status ${showStatus ? 'shown' : 'hidden'}.` }
+    if (mode !== 'auto' && mode !== 'on' && mode !== 'off') return { text: `Usage: /tm-status auto|on|off (currently ${statusMode})` }
+    statusMode = mode
+    publishStatus($, ctx)
+    return { text: `Time Machine status: ${mode}.` }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {

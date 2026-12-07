@@ -12,13 +12,13 @@ function cells(text: string): number {
 
 export const register: Register = on => {
   const state = new BandState()
-  let showBand = true
+  let displayMode: 'auto' | 'on' | 'off' = 'auto'
 
   on('session.start', async ($, e, next) => {
     state.reset()
     repaint($)
     try {
-      await $.command.register({ name: 'effort-band', description: 'Show or hide the Model Effort Band: [on|off]' })
+      await $.command.register({ name: 'effort-band', description: 'Set the Model Effort Band display: [auto|on|off]' })
     } catch { /* Keep the session available if command registration fails. */ }
     return next(e)
   })
@@ -47,21 +47,24 @@ export const register: Register = on => {
 
   on('command.run', { command: 'effort-band' }, ($, e) => {
     const mode = e.args?.trim()
-    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /effort-band on|off (currently ${showBand ? 'on' : 'off'})` }
-    showBand = mode === 'on'
+    if (mode !== 'auto' && mode !== 'on' && mode !== 'off') return { text: `Usage: /effort-band auto|on|off (currently ${displayMode})` }
+    displayMode = mode
     repaint($)
-    return { text: `Model Effort Band ${showBand ? 'shown' : 'hidden'}.` }
+    return { text: `Model Effort Band display: ${mode}.` }
   })
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const existing = await next(e)
-    if (!showBand || e.props.hasSurvey) return existing
+    if (e.props.hasSurvey) return existing
     try {
       let selected = ''
-      try { selected = await $.session.model() } catch { /* Render an honest unknown. */ }
-      if (!showBand) return existing
+      if (displayMode !== 'off') {
+        try { selected = await $.session.model() } catch { /* Render an honest unknown. */ }
+      }
+      if (displayMode === 'off') return existing
       const observed = state.snapshot(selected)
-      const view = bandView(observed.model, observed.effort, e.props.bodyColumns, e.props.maxRows)
+      const rows = displayMode === 'auto' ? Math.min(e.props.maxRows, 1) : e.props.maxRows
+      const view = bandView(observed.model, observed.effort, e.props.bodyColumns, rows)
       if (view.layout === 'hidden') return existing
       const { Box, Text } = $.ui.resolve(e)
       const { model, effort } = view

@@ -14,14 +14,14 @@ const PANE = 'agent-profiler'
 const COMMANDS = [
   { name: 'profile', description: "Show where this session's time went (model wait, tools, subagents, tests, re-reads); 'turn' for the last turn" },
   { name: 'profile-pane', description: 'Open the live Agent Profiler pane' },
-  { name: 'profile-status', description: 'Show or hide the Agent Profiler status line: [on|off]' },
+  { name: 'profile-status', description: 'Set the Agent Profiler status display: [auto|on|off]' },
   { name: 'profile-export', description: "Write this session's trace as OTLP JSON and send it to the configured endpoint" },
 ]
 // Names this module load's files, so a hot reload or --resume never overwrites earlier batches.
 const LOAD_ID = Date.now().toString(36)
 
 let profiler = new Profiler()
-let showStatus = true
+let statusMode: 'auto' | 'on' | 'off' = 'auto'
 let lastPaint = 0
 let paintQueuedAt = 0
 let anonymous = 0
@@ -49,7 +49,10 @@ function cachedSummary(scope: Scope = 'session'): Summary {
 function paintNow($: EngineInterface): void {
   const now = Date.now()
   lastPaint = now
-  if (showStatus) safe(() => $.ui.status(statusLine(cachedSummary(), profiler.running(now))))
+  if (statusMode !== 'off') safe(() => {
+    const running = profiler.running(now)
+    $.ui.status(statusMode === 'on' || running.length > 0 ? statusLine(cachedSummary(), running) : undefined)
+  })
   safe(() => $.ui.invalidate('ui.render'))
 }
 
@@ -197,7 +200,7 @@ function autoExport($: EngineInterface, options: PluginOptions): void {
 }
 
 export const register: Register = (on, options) => {
-  showStatus = true
+  statusMode = 'auto'
   on('session.start', async ($, e, next) => {
     try {
       useProfiler(new Profiler(await $.session.id()))
@@ -268,7 +271,7 @@ export const register: Register = (on, options) => {
       }
     } finally {
       safe(() => profiler.stepEnd(Date.now(), id))
-      paint($)
+      paint($, statusMode === 'auto' && profiler.running(Date.now()).length === 0)
     }
   })
 
@@ -286,7 +289,7 @@ export const register: Register = (on, options) => {
       safe(() => profiler.toolEnd(Date.now(), id, { denied: false, isError: true }))
       throw error
     } finally {
-      paint($)
+      paint($, statusMode === 'auto' && profiler.running(Date.now()).length === 0)
     }
   }).catch(($, e, next) => next(e))
 
@@ -343,11 +346,11 @@ export const register: Register = (on, options) => {
 
   on('command.run', { command: 'profile-status' }, ($, e) => {
     const mode = e.args?.trim()
-    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /profile-status on|off (currently ${showStatus ? 'on' : 'off'})` }
-    showStatus = mode === 'on'
-    if (showStatus) paintNow($)
-    else safe(() => $.ui.status(undefined))
-    return { text: `Agent Profiler status ${showStatus ? 'shown' : 'hidden'}.` }
+    if (mode !== 'auto' && mode !== 'on' && mode !== 'off') return { text: `Usage: /profile-status auto|on|off (currently ${statusMode})` }
+    statusMode = mode
+    if (mode === 'off') safe(() => $.ui.status(undefined))
+    else paintNow($)
+    return { text: `Agent Profiler status: ${mode}.` }
   })
 
   on('command.run', { command: 'profile-export' }, async $ => {

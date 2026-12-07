@@ -42,7 +42,7 @@ Mods load by default starting with Claude Code 2.1.287. This mod's event and ren
 
 ## Layout and surfaces
 
-The band has a rounded border, model label on the left, effort beside it, and a family badge at the right. At fewer than 60 columns it omits the gauge, caption, and badge. Below 30 columns or with fewer than three available rows it uses one unbordered line. Text truncates rather than wrapping. A survey takes precedence and hides the band. Other mods' `AbovePrompt` content is preserved before this band; the engine manages scrolling of combined content.
+The default (`/effort-band auto`) uses one unbordered line with the model and effort. `/effort-band on` adds the rounded border, gauge, caption, and family badge when space allows. Below 60 columns the bordered band omits the gauge, caption, and badge. Below 30 columns or with fewer than three available rows it uses one unbordered line. Text truncates on long lines. A survey takes precedence and hides the band. Claude Code manages the layout of the shared `AbovePrompt` area.
 
 Terminal and Desktop support the render site. VS Code chat and headless mode have no visual band. There are no model requests, prompt changes, file writes, network calls, polling timers, or persistent state in this mod.
 

@@ -25,15 +25,15 @@
 
 ## Mod display controls
 
-Use these commands with `off` to hide the mod's live band or status line, or `on` to show it again. The choice lasts until Claude Code reloads the mod. Recording, analysis, alerts, reports, and panes opened with a command remain available.
+Use these commands with `off` to hide the mod's live band or status line, or `on` to show the full display when space allows. Use `auto` where supported to restore the default. The choice lasts until Claude Code reloads the mod. Recording, analysis, alerts, reports, and panes opened with a command remain available.
 
-| Display | Command |
-| --- | --- |
-| Model Effort Band | `/effort-band on` or `/effort-band off` |
-| Context Inspector | `/context-status on` or `/context-status off` |
-| Loop Detective | `/loop-status on` or `/loop-status off` |
-| Agent Profiler | `/profile-status on` or `/profile-status off` |
-| Time Machine | `/tm-status on` or `/tm-status off` |
+| Display | Command | Modes | Default |
+| --- | --- | --- | --- |
+| Model Effort Band | `/effort-band` | `auto`, `on`, `off` | One line with model and effort |
+| Context Inspector | `/context-status` | `on`, `off` | Context summary |
+| Loop Detective | `/loop-status` | `auto`, `on`, `off` | Only while a main-session case is active |
+| Agent Profiler | `/profile-status` | `auto`, `on`, `off` | Only while observed work is running |
+| Time Machine | `/tm-status` | `auto`, `on`, `off` | Only when storage needs attention or snapshots are unavailable |
 
 ## Local workflow-mod preview
 

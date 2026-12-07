@@ -7,15 +7,23 @@ const PANE = 'loop-detective'
 const COMMANDS = [
   { name: 'loop-report', description: 'Inspect repeated Bash failures: [--agents] [--history]' },
   { name: 'loop-pane', description: 'Open the live Loop Detective case pane' },
-  { name: 'loop-status', description: 'Show or hide the Loop Detective status line: [on|off]' },
+  { name: 'loop-status', description: 'Set the Loop Detective status display: [auto|on|off]' },
   { name: 'loop-reset', description: 'Clear Loop Detective observations without changing files or conversation' },
 ]
 let threshold: unknown = 3
-let showStatus = true
+let statusMode: 'auto' | 'on' | 'off' = 'auto'
 let detector = new Detector()
 let scheduled: Detector | undefined
 function safe(fn: () => void): void {
   try { fn() } catch { /* Observation and UI must not affect execution. */ }
+}
+
+function publishStatus($: EngineInterface): void {
+  safe(() => {
+    const snapshot = detector.snapshot()
+    const visible = statusMode === 'on' || (statusMode === 'auto' && snapshot.active.some(c => c.isMain))
+    $.ui.status(visible ? statusLine(snapshot) : undefined)
+  })
 }
 
 function paint($: EngineInterface): void {
@@ -26,7 +34,7 @@ function paint($: EngineInterface): void {
     $.clock.after(0, () => {
       if (scheduled === own) scheduled = undefined
       if (own !== detector) return
-      if (showStatus) safe(() => $.ui.status(statusLine(own.snapshot())))
+      if (statusMode !== 'off') publishStatus($)
       safe(() => $.ui.invalidate('ui.render'))
     })
   } catch { if (scheduled === own) scheduled = undefined }
@@ -39,7 +47,7 @@ function reset($: EngineInterface): void {
 
 export const register: Register = (on, options) => {
   threshold = options.threshold
-  showStatus = true
+  statusMode = 'auto'
   detector = new Detector(threshold)
 
   on('session.start', async ($, e, next) => {
@@ -94,10 +102,10 @@ export const register: Register = (on, options) => {
   on('command.run', { command: 'loop-report' }, async (_$, e) => ({ text: renderReport(detector.snapshot(), e.args ?? '') }))
   on('command.run', { command: 'loop-status' }, ($, e) => {
     const mode = e.args?.trim()
-    if (mode !== 'on' && mode !== 'off') return { text: `Usage: /loop-status on|off (currently ${showStatus ? 'on' : 'off'})` }
-    showStatus = mode === 'on'
-    safe(() => $.ui.status(showStatus ? statusLine(detector.snapshot()) : undefined))
-    return { text: `Loop Detective status ${showStatus ? 'shown' : 'hidden'}.` }
+    if (mode !== 'auto' && mode !== 'on' && mode !== 'off') return { text: `Usage: /loop-status auto|on|off (currently ${statusMode})` }
+    statusMode = mode
+    publishStatus($)
+    return { text: `Loop Detective status: ${mode}.` }
   })
   on('command.run', { command: 'loop-reset' }, async $ => {
     reset($)

@@ -21,6 +21,33 @@ test('tool.call passes the answer through unchanged', async ($, on) => {
   expect(denied.deny).toBe('nope')
 })
 
+test('automatic status clears when the last running tool finishes and the report keeps its history', async ($, on) => {
+  const clock = mock.clock(on)
+  const statuses: (string | undefined)[] = []
+  on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
+  let finish!: () => void
+  let entered!: () => void
+  const done = new Promise<void>(resolve => { finish = resolve })
+  const started = new Promise<void>(resolve => { entered = resolve })
+  on('tool.call', async () => { entered(); await done; return { result: 'ok' } })
+  on('turn.start', (_$, e) => ({ turnId: e.turnId }))
+  on('turn.complete', () => ({ text: '' }))
+  await $.turn.start({ text: 'run a tool', turnId: 't1' })
+  const run = $.tool.call({ tool: 'Bash', command: 'pwd', tool_use_id: 'auto-status' })
+  try {
+    await started
+    await clock.advance(1)
+    expect(statuses.at(-1)).toContain('model')
+  } finally {
+    finish()
+    await run
+  }
+  await clock.advance(1)
+  expect(statuses.at(-1)).toBeUndefined()
+  await $.turn.complete({ turnId: 't1', reason: 'answer' } as never)
+  expect((await $.command.run({ command: 'profile', args: '' } as never)).text).toContain('Bash pwd')
+})
+
 test('turn.step chunks reach the caller unchanged', async ($, on) => {
   const usage = { input_tokens: 1, output_tokens: 2, cache_read_input_tokens: 0, cache_creation_input_tokens: 0, model: 'm' }
   on('turn.step', async function* () {

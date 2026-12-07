@@ -8,14 +8,18 @@ test('failed persistence is visible and recovers every queued record on the next
   const writes = new Map<string, string>()
   let fail = true
   world(on, writes, undefined, () => fail)
+  const statuses: (string | undefined)[] = []
+  on('ui.status', (_$, e) => { statuses.push(e.text); return { value: undefined } })
   on('ui.toast', () => ({ value: undefined }))
   await $.session.start({ cwd: '/r', surface: null, isInteractive: false } as never)
   await $.tool.call({ tool: 'Read', file_path: '/r/a', tool_use_id: 'a' } as never)
   const report = async (): Promise<string> => String((await $.command.run({ command: 'tm', args: '' } as never)).text)
   expect(await report()).toContain('not persisted')
+  expect(statuses.at(-1)).toContain('not persisted')
   fail = false
   await $.tool.call({ tool: 'Read', file_path: '/r/b', tool_use_id: 'b' } as never)
   expect(await report()).toContain('recording')
+  expect(statuses.at(-1)).toBeUndefined()
   const records = [...writes.entries()].filter(([p]) => p.endsWith('.jsonl')).flatMap(([, body]) => body.trim().split('\n').map(line => JSON.parse(line)))
   expect(records.filter(r => r.type === 'step').map(r => r.id)).toEqual(['a', 'b'])
   expect([...writes.keys()].some(p => p.endsWith('/meta.json'))).toBe(true)

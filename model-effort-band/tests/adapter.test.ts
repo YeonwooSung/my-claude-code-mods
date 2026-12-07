@@ -2,6 +2,7 @@ import type { On, RenderInputOf, RenderElement, TurnStepResult } from 'claude-co
 import { expect, test } from 'claude-code/testing'
 
 const OTHER: RenderElement = { type: 'Text', props: {}, children: ['other-mod'] }
+const bandCommand = (args: string) => ({ command: 'effort-band', args, origin: { kind: 'composer' as const }, presentation: { isFullscreen: false, columns: 100 } })
 function renderInput(columns = 95, rows = 10, survey = false, surface: 'terminal' | 'desktop' = 'terminal'): RenderInputOf<'AbovePrompt', 'terminal' | 'desktop'> {
   return {
     component: 'AbovePrompt', surface, requestId: 'band', viewport: { columns: columns + 5, rows: 40 },
@@ -33,7 +34,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(content).toContain('Opus 4.6')
     expect(content).toContain('unknown')
     expect(content).toContain('#B99CE5')
-    expect(content).toContain('round')
+    expect(content).not.toContain('round')
   })
 }
 
@@ -51,20 +52,26 @@ test('yields the entire render site to surveys and empty sites', async ($, on) =
 test('hiding the band preserves other mods and continues observing effort', async ($, on) => {
   setup(on)
   stream(on)
-  const setBand = (args: string) => $.command.run({ command: 'effort-band', args, origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })
-  await setBand('off')
+  await $.command.run(bandCommand('off'))
   for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'high', messageCount: 1 })) {}
   for (const surface of ['terminal', 'desktop'] as const) {
     const hidden = JSON.stringify(await $.ui.render(renderInput(95, 10, false, surface)))
     expect(hidden).toContain('other-mod')
     expect(hidden).not.toContain('Opus 4.6')
   }
-  await setBand('on')
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('high')
+  await $.command.run(bandCommand('on'))
+  const expanded = JSON.stringify(await $.ui.render(renderInput()))
+  expect(expanded).toContain('high')
+  expect(expanded).toContain('round')
+  await $.command.run(bandCommand('auto'))
+  const automatic = JSON.stringify(await $.ui.render(renderInput()))
+  expect(automatic).toContain('effort high')
+  expect(automatic).not.toContain('round')
 })
 
 test('compacts narrow sites and uses one unbordered line when rows are limited', async ($, on) => {
   setup(on)
+  await $.command.run(bandCommand('on'))
   const compact = JSON.stringify(await $.ui.render(renderInput(40, 3)))
   expect(compact).toContain('Opus 4.6')
   expect(compact).toContain('round')
@@ -86,7 +93,7 @@ test('preserves each streamed chunk and the generator final result', async ($, o
   expect(await iterator.next()).toEqual({ done: true, value: RESULT })
   const content = JSON.stringify(await $.ui.render(renderInput()))
   expect(content).toContain('high')
-  expect(content).toContain('깊게')
+  expect(content).toContain('effort high')
 })
 
 test('subagent steps and omitted main effort preserve the last effort', async ($, on) => {
@@ -94,9 +101,9 @@ test('subagent steps and omitted main effort preserve the last effort', async ($
   stream(on)
   for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'low', messageCount: 1 })) {}
   for await (const _ of $.turn.step({ turnId: 'a1', index: 0, model: 'haiku', effort: 'max', agentId: 'agent1', messageCount: 1 })) {}
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('빠르게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort low')
   for await (const _ of $.turn.step({ turnId: 't1', index: 1, model: 'claude-opus-4-6', messageCount: 1 })) {}
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('빠르게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort low')
 })
 
 test('reads the selected model on every paint and hides mismatched request effort', async ($, on) => {
@@ -109,7 +116,7 @@ test('reads the selected model on every paint and hides mismatched request effor
   const content = JSON.stringify(await $.ui.render(renderInput()))
   expect(content).toContain('Sonnet 4.6')
   expect(content).toContain('unknown')
-  expect(content).not.toContain('깊게')
+  expect(content).not.toContain('effort high')
 })
 
 test('a failed model lookup displays unknown instead of an old observed model', async ($, on) => {
@@ -130,7 +137,7 @@ test('invalidate failure does not repeat downstream execution', async ($, on) =>
   for await (const chunk of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'high', messageCount: 1 })) chunks.push(chunk)
   expect(chunks).toEqual([{ kind: 'text', index: 0, text: 'once' }])
   expect(calls).toBe(1)
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('깊게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort high')
 })
 
 test('propagates downstream streaming failure without retry', async ($, on) => {
@@ -158,19 +165,19 @@ test('retains the last effort during tools, idle renders and the next turn', asy
   try {
     const input = renderInput()
     const content = JSON.stringify(await $.ui.render({ ...input, props: { ...input.props, isWorking: true } }))
-    expect(content).toContain('깊게')
+    expect(content).toContain('effort high')
     expect(content).not.toContain('unknown')
   } finally {
     release()
     await tool
   }
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('깊게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort high')
   await $.turn.start({ text: 'next', turnId: 't2' })
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('깊게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort high')
   for await (const _ of $.turn.step({ turnId: 't2', index: 0, model: 'claude-opus-4-6', messageCount: 1 })) {}
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('깊게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort high')
   for await (const _ of $.turn.step({ turnId: 't2', index: 1, model: 'claude-opus-4-6', effort: 'low', messageCount: 1 })) {}
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('빠르게')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort low')
 })
 
 test('ending the session clears the retained effort before a missing-effort request', async ($, on) => {
@@ -207,8 +214,8 @@ test('settings commands clear before execution and retain effort observed while 
   for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'high', messageCount: 1 })) {}
   expect(await $.command.run({ command: 'effort', args: '', origin: { kind: 'composer' }, presentation: { isFullscreen: false, columns: 100 } })).toEqual({ text: 'picker closed' })
   expect(during).toContain('unknown')
-  expect(during).not.toContain('깊게')
-  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('빠르게')
+  expect(during).not.toContain('effort high')
+  expect(JSON.stringify(await $.ui.render(renderInput()))).toContain('effort low')
 })
 
 test('settings clear effort before the downstream writer runs', async ($, on) => {
@@ -222,7 +229,7 @@ test('settings clear effort before the downstream writer runs', async ($, on) =>
   for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: 'claude-opus-4-6', effort: 'high', messageCount: 1 })) {}
   expect(await $.config.set({ key: 'verbose', value: true, previous: false, provider: { plugin: 'engine', tier: 'core' }, origin: { kind: 'composer' } })).toEqual({ value: true })
   expect(during).toContain('unknown')
-  expect(during).not.toContain('깊게')
+  expect(during).not.toContain('effort high')
 })
 
 test('settings attempts clear observation while preserving denial and success results', async ($, on) => {
@@ -296,6 +303,7 @@ for (const [model, effort, color, description] of [
   test(`renders the ${model} theme and observed ${effort} gauge`, async ($, on) => {
     setup(on, model)
     stream(on)
+    await $.command.run(bandCommand('on'))
     for await (const _ of $.turn.step({ turnId: 't1', index: 0, model: model!, effort: effort as 'low' | 'medium' | 'high', messageCount: 1 })) {}
     const tree = await $.ui.render(renderInput(60, 3))
     const content = JSON.stringify(tree)
@@ -308,6 +316,7 @@ for (const [model, effort, color, description] of [
 
 test('keeps model and effort adjacent, reserving flexible space before the badge', async ($, on) => {
   setup(on)
+  await $.command.run(bandCommand('on'))
   const tree = await $.ui.render(renderInput(95, 3))
   const children = 'children' in tree ? tree.children : []
   const row = children?.find(node => typeof node !== 'string' && node.type === 'Box' && node.props?.borderStyle === 'round')
