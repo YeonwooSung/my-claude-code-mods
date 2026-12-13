@@ -54,12 +54,23 @@ Use a current Claude Code CLI with Mods support (mods are enabled by default fro
 Run this entire block in your terminal (macOS/Linux, Bash or Zsh). It adds the marketplace and installs all seventeen mods for your user account, so they are available across projects. No repository clone or `npm install` is needed.
 
 ```sh
+# install all mods
 (
   set -eu
   claude plugin marketplace add YeonwooSung/my-claude-code-mods
 
   for mod in agent-profiler context-inspector time-machine loop-detective pin-memo model-effort-band token-run verify-board scope-guard blast-radius decision-ledger handoff-pack command-shelf env-doctor dependency-lens assumption-tracker review-queue; do
     claude plugin install "${mod}@my-claude-code-mods" --scope user
+  done
+)
+
+# update all mods
+(
+  set -eu
+  claude plugin marketplace add YeonwooSung/my-claude-code-mods
+
+  for mod in agent-profiler context-inspector time-machine loop-detective pin-memo model-effort-band token-run verify-board scope-guard blast-radius decision-ledger handoff-pack command-shelf env-doctor dependency-lens assumption-tracker review-queue; do
+    claude plugin update "${mod}@my-claude-code-mods" --scope user
   done
 )
 ```
